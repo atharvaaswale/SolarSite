@@ -18,6 +18,7 @@ import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.maps.android.compose.CameraPositionState
+import com.unreal.solarsite.data.dao.SitesDao
 import kotlinx.coroutines.launch
 
 data class LocationController(
@@ -27,10 +28,10 @@ data class LocationController(
 )
 
 @Composable
-fun rememberUserLocation(cameraPositionState: CameraPositionState): Boolean {
+fun rememberUserLocation(cameraPositionState: CameraPositionState, autoMoveOnStart: Boolean = true): Boolean {
     return rememberLocationController(
         cameraPositionState = cameraPositionState,
-        autoMoveOnStart = true,
+        autoMoveOnStart = autoMoveOnStart,
         targetZoom = 15f
     ).hasPermission
 }

@@ -1,4 +1,4 @@
-package com.unreal.solarsite.presentation.small_components
+package com.unreal.solarsite.presentation.sites
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -17,10 +17,12 @@ import androidx.compose.ui.unit.sp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.*
+import com.google.maps.android.compose.clustering.Clustering
 import com.unreal.solarsite.R
 import com.unreal.solarsite.data.dao.SitesDao
-import com.unreal.solarsite.presentation.sites.SitesUiState
+import com.unreal.solarsite.presentation.small_components.SiteCard
 import com.unreal.solarsite.ui.theme.mainGreen
+
 
 @Composable
 fun SitesContent(
@@ -41,8 +43,26 @@ fun SitesContent(
         MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false)
     }
 
+    // 1. Precompute centroids & cluster items whenever state.sites changes
+    val siteClusterItems = remember(state.sites) {
+        state.sites.mapNotNull { site ->
+            site.getCentroid()?.let { centroid ->
+                SiteClusterItem(site = site, position = centroid)
+            }
+        }
+    }
+
+    // 2. Center on the first/latest site at metro-level zoom (10.5f) so nearby sites & clusters are visible
+    LaunchedEffect(siteClusterItems) {
+        val primaryTarget = siteClusterItems.firstOrNull()?.position ?: return@LaunchedEffect
+        cameraPositionState.animate(
+            update = CameraUpdateFactory.newLatLngZoom(primaryTarget, 10.5f),
+            durationMs = 600
+        )
+    }
+
     // Move camera to the first site with a polygon (or valid lat/lng) once sites load
-    LaunchedEffect(state.sites) {
+    /*LaunchedEffect(state.sites) {
         val targetSite = state.sites.firstOrNull { site ->
             !site.boundaryGeojson?.coordinates?.firstOrNull().isNullOrEmpty() ||
                     (site.latitude != null && site.longitude != null)
@@ -64,7 +84,7 @@ fun SitesContent(
             update = CameraUpdateFactory.newLatLngZoom(targetLatLng, 16f),
             durationMs = 600
         )
-    }
+    }*/
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
@@ -80,6 +100,44 @@ fun SitesContent(
                     properties = mapProperties,
                     uiSettings = mapUiSettings
                 ) {
+
+
+                    // Clustered centroid markers (groups cleanly when zoomed out, splits when zoomed in)
+                    Clustering(
+                        items = siteClusterItems,
+                        onClusterClick = { cluster ->
+                            // Zoom in closer when user taps a cluster badge
+                            false // returning false lets default cluster zoom behavior run
+                        },
+                        onClusterItemClick = { item ->
+                            onEditClick(item.site.id)
+                            true
+                        }
+                    )
+
+                    // Render roof polygons when zoomed in close enough to see roof footprints
+                    if (cameraPositionState.position.zoom >= 14f) {
+                        state.sites.forEach { site ->
+                            val ring = site.boundaryGeojson?.coordinates?.firstOrNull().orEmpty()
+                            key(site.id, ring)
+                            {
+                                val points = remember(ring) {
+                                    ring.mapNotNull { coord ->
+                                        if (coord.size >= 2) LatLng(coord[1], coord[0]) else null
+                                    }
+                                }
+                                if (points.size >= 3) {
+                                    Polygon(
+                                        points = points,
+                                        fillColor = mainGreen.copy(alpha = 0.25f),
+                                        strokeColor = mainGreen,
+                                        strokeWidth = 4f
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Draw all saved site polygons on the map
                     state.sites.forEach { site ->
                         val ring = site.boundaryGeojson?.coordinates?.firstOrNull().orEmpty()
@@ -206,4 +264,36 @@ fun SitesContent(
             }
         )
     }
+}
+
+private fun SitesDao.Data.getCentroid(): LatLng? {
+    val ring = boundaryGeojson?.coordinates?.firstOrNull().orEmpty()
+    val uniquePoints = if (ring.size > 1 && ring.first() == ring.last()) {
+        ring.dropLast(1)
+    } else {
+        ring
+    }.mapNotNull { coord ->
+        if (coord.size >= 2) LatLng(coord[1], coord[0]) else null
+    }
+
+    return when {
+        uniquePoints.isNotEmpty() -> {
+            val avgLat = uniquePoints.sumOf { it.latitude } / uniquePoints.size
+            val avgLng = uniquePoints.sumOf { it.longitude } / uniquePoints.size
+            LatLng(avgLat, avgLng)
+        }
+        latitude != null && longitude != null -> LatLng(latitude, longitude)
+        else -> null
+    }
+}
+
+private data class SiteClusterItem(
+    val site: SitesDao.Data,
+    override val position: LatLng
+) : com.google.maps.android.clustering.ClusterItem {
+    override val title: String = site.name
+    override val snippet: String = site.siteAssessments?.let {
+        "${it.roofType} • ${it.capacityKwp ?: 0.0} kWp"
+    } ?: site.clientName
+    override val zIndex: Float = 0f
 }
