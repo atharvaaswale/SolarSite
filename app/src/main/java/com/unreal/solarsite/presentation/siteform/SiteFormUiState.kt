@@ -20,5 +20,8 @@ data class SiteFormUiState(
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
     val error: String? = null,
-    val isSavedSuccess: Boolean = false
+    val isSavedSuccess: Boolean = false,
+    val primaryImageUrl: String? = null,
+    val capturedImageUri: String? = null
 )
+

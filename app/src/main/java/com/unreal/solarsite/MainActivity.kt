@@ -38,6 +38,10 @@ import com.unreal.solarsite.presentation.navigation.SolarSiteBottomBar
 import com.unreal.solarsite.presentation.navigation.TopLevelDestination
 import com.unreal.solarsite.presentation.siteform.SiteFormScreen
 import com.unreal.solarsite.presentation.siteform.SiteFormViewModel
+import com.unreal.solarsite.presentation.sync.SyncItemStatus
+import com.unreal.solarsite.presentation.sync.SyncQueueItemUi
+import com.unreal.solarsite.presentation.sync.SyncScreen
+import com.unreal.solarsite.presentation.sync.SyncUiState
 import com.unreal.solarsite.ui.theme.SolarSiteTheme
 import org.koin.androidx.compose.koinViewModel
 import android.graphics.Color as AndroidColor
@@ -204,6 +208,16 @@ fun MainLayout() {
             }
             composable(TopLevelDestination.SYNC.route) {
                 Text(text = "Sync Screen Content", modifier = Modifier.padding(16.dp))
+                SyncScreen(
+                    uiState = SyncUiState(
+                        lastSyncTimeLabel = "Today, 10:15 PM",
+                        items = listOf(
+                            SyncQueueItemUi("1", "Emerald Towers Survey", "Karan Malhotra", true, SyncItemStatus.PENDING, "Captured 2m ago"),
+                            SyncQueueItemUi("2", "Horizon Heights", "Rohan Desai", true, SyncItemStatus.FAILED, "Failed 5m ago", "Network timeout"),
+                            SyncQueueItemUi("3", "Silver Oaks Complex", "Meera Nair", false, SyncItemStatus.SYNCED, "Synced Today, 9:40 PM")
+                        )
+                    )
+                )
             }
             composable("polygon_map") {
                 val initialGeoJson = navController.previousBackStackEntry

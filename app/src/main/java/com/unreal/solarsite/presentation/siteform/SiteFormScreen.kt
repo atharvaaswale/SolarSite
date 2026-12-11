@@ -1,7 +1,14 @@
 package com.unreal.solarsite.presentation.siteform
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,13 +26,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
 import com.unreal.solarsite.ui.theme.textRed
 import org.koin.androidx.compose.koinViewModel
+import java.io.File
 import java.util.Locale
 
 private val SurfaceInputBg = Color(0xFFF1F5F9)
@@ -41,6 +54,41 @@ fun SiteFormScreen(
     viewModel: SiteFormViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && pendingPhotoUri != null) {
+            viewModel.onImageCaptured(pendingPhotoUri.toString())
+        }
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val uri = createTempPhotoUri(context)
+            pendingPhotoUri = uri
+            cameraLauncher.launch(uri)
+        }
+    }
+
+    val launchCamera: () -> Unit = {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (granted) {
+            val uri = createTempPhotoUri(context)
+            pendingPhotoUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
 
     LaunchedEffect(siteId) {
         viewModel.initForm(siteId)
@@ -55,6 +103,7 @@ fun SiteFormScreen(
     SiteFormContent(
         uiState = uiState,
         onBackClick = onBackClick,
+        onCapturePhotoClick = launchCamera,
         onNameChange = viewModel::onNameChange,
         onClientNameChange = viewModel::onClientNameChange,
         onStatusChange = viewModel::onStatusChange,
@@ -74,6 +123,7 @@ fun SiteFormScreen(
 fun SiteFormContent(
     uiState: SiteFormUiState,
     onBackClick: () -> Unit,
+    onCapturePhotoClick: () -> Unit,
     onNameChange: (String) -> Unit,
     onClientNameChange: (String) -> Unit,
     onStatusChange: (String) -> Unit,
@@ -169,6 +219,11 @@ fun SiteFormContent(
                     fontWeight = FontWeight.Medium
                 )
             }
+
+            SitePhotoCaptureBox(
+                imageModel = uiState.capturedImageUri ?: uiState.primaryImageUrl,
+                onClick = onCapturePhotoClick
+            )
 
             // 1. Site Name
             SoftTextField(
@@ -506,6 +561,102 @@ private fun RoofProfileCard(
     }
 }
 
+// --- Helper to create temp URI in cacheDir/camera_photos/ ---
+private fun createTempPhotoUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "camera_photos").apply { mkdirs() }
+    val file = File(dir, "roof_${System.currentTimeMillis()}.jpg")
+    return FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        file
+    )
+}
+
+@Composable
+private fun SitePhotoCaptureBox(
+    imageModel: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FieldLabel(text = "Site Roof Photo")
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 2f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(SurfaceInputBg)
+                .border(
+                    width = 1.dp,
+                    color = Color(0xFFCBD5E1),
+                    shape = RoundedCornerShape(14.dp)
+                )
+                .clickable { onClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            if (!imageModel.isNullOrBlank()) {
+                AsyncImage(
+                    model = imageModel,
+                    contentDescription = "Captured roof photo",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Surface(
+                    color = Color(0xFF0F172A).copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Retake",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CameraAlt,
+                            contentDescription = "Capture photo",
+                            tint = ActiveRust,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Text(
+                        text = "Tap to capture roof photo",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = TextSecondary
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 private fun SiteFormPreview() {
@@ -517,6 +668,7 @@ private fun SiteFormPreview() {
             polygonPointCount = 4
         ),
         onBackClick = {},
+        onCapturePhotoClick = {},
         onNameChange = {},
         onClientNameChange = {},
         onStatusChange = {},

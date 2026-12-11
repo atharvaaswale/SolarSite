@@ -95,7 +95,8 @@ class SiteFormViewModel(
                             azimuthDegrees = (assessment?.azimuthDegrees ?: 180).toString(),
                             capacityKwp = assessment?.capacityKwp?.toString() ?: "",
                             calculatedAreaSqm = assessment?.calculatedAreaSqm,
-                            notes = assessment?.notes ?: ""
+                            notes = assessment?.notes ?: "",
+                            primaryImageUrl = site.primaryImageUrl
                         )
                     }
                 }
@@ -114,6 +115,7 @@ class SiteFormViewModel(
     fun onAzimuthChange(value: String) = _uiState.update { it.copy(azimuthDegrees = value.filter { c -> c.isDigit() }) }
     fun onCapacityChange(value: String) = _uiState.update { it.copy(capacityKwp = value) }
     fun onNotesChange(value: String) = _uiState.update { it.copy(notes = value) }
+    fun onImageCaptured(uriString: String) = _uiState.update { it.copy(capturedImageUri = uriString) }
 
     fun onPolygonResult(areaSqm: Double, geoJson: String, pointCount: Int, lat: Double?, lng: Double?) {
         _uiState.update {
